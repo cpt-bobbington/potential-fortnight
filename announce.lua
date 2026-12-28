@@ -2,10 +2,20 @@ local dfpwm = require("cc.audio.dfpwm")
 local speaker = peripheral.find("speaker")
 local decoder = dfpwm.make_decoder()
 
--- CONFIG: Change REDSTONE_SIDE and IT_FILE if needed
-local REDSTONE_SIDE = "back"            -- "top", "bottom", "left", "right", "front", "back"
-local EN_FILE = "en_sobravia_hq.dfpwm"  -- Your English file
-local IT_FILE = "it_sobravia_hq.dfpwm"  -- Update to match your Italian filename
+-- CONFIG: Change REDSTONE_SIDE if your redstone enters from another side
+local REDSTONE_SIDE = "back" -- "top", "bottom", "left", "right", "front", "back"
+
+-- All 6 stops in exact clockwise loop order
+local STOPS = {
+    { en = "en_sobravia_hq.dfpwm",  it = "it_sob_hq.dfpwm" },       -- 1. Sobravia HQ
+    { en = "en_sob_taiga.dfpwm",    it = "it_sob_taiga.dfpwm" },    -- 2. Sobravia Taiga
+    { en = "en_aurelia_stn.dfpwm",  it = "it_aurelia.dfpwm" },      -- 3. Aurelia
+    { en = "en_suntransmono.dfpwm", it = "it_suntransmono.dfpwm" }, -- 4. Sunset Transport Mono
+    { en = "en_cbl_vil.dfpwm",      it = "it_cbl.dfpwm" },          -- 5. CBL Northern Village
+    { en = "en_thhm_sv2.dfpwm",     it = "it_thhm_sv2.dfpwm" },     -- 6. THHM Base
+}
+
+local currentStop = 1
 
 local function playChime()
     speaker.playNote("chime", 1.0, 12) -- High
@@ -33,17 +43,26 @@ local function playFile(filename)
     file.close()
 end
 
-print("Ready! Waiting for redstone on " .. REDSTONE_SIDE .. "...")
+print("Ready! Waiting for redstone on " .. REDSTONE_SIDE .. " (Starting at stop " .. currentStop .. ")...")
 
 while true do
     os.pullEvent("redstone")
     if rs.getInput(REDSTONE_SIDE) then
-        playChime()
-        playFile(EN_FILE)
-        sleep(0.4)
-        playFile(IT_FILE)
+        local stop = STOPS[currentStop]
+        print("Playing stop " .. currentStop .. ": " .. stop.en)
         
-        -- Wait until redstone turns OFF so it doesn't repeat while a train sits still
+        playChime()
+        playFile(stop.en)
+        sleep(0.4)
+        playFile(stop.it)
+        
+        -- Move to the next stop, and loop back to 1 after stop 6
+        currentStop = currentStop + 1
+        if currentStop > #STOPS then
+            currentStop = 1
+        end
+        
+        -- Wait until redstone turns OFF so it doesn't double-trigger
         while rs.getInput(REDSTONE_SIDE) do
             os.pullEvent("redstone")
         end
