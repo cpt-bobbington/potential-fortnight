@@ -2,10 +2,8 @@ local dfpwm = require("cc.audio.dfpwm")
 local speaker = peripheral.find("speaker")
 local decoder = dfpwm.make_decoder()
 
--- CONFIG: Change REDSTONE_SIDE if your redstone enters from another side
 local REDSTONE_SIDE = "back" -- "top", "bottom", "left", "right", "front", "back"
 
--- All 6 stops in exact clockwise loop order
 local STOPS = {
     { en = "en_sobravia_hq.dfpwm",  it = "it_sob_hq.dfpwm" },       -- 1. Sobravia HQ
     { en = "en_sob_taiga.dfpwm",    it = "it_sob_taiga.dfpwm" },    -- 2. Sobravia Taiga
@@ -15,14 +13,15 @@ local STOPS = {
     { en = "en_thhm_sv2.dfpwm",     it = "it_thhm_sv2.dfpwm" },     -- 6. THHM Base
 }
 
-local currentStop = 1
+local fallbackStop = 1
+local lastPower = 0
 
 local function playChime()
-    speaker.playNote("chime", 1.0, 12) -- High
+    speaker.playNote("chime", 1.0, 12)
     sleep(0.35)
-    speaker.playNote("chime", 1.0, 8)  -- Mid
+    speaker.playNote("chime", 1.0, 8)
     sleep(0.35)
-    speaker.playNote("chime", 1.0, 5)  -- Low
+    speaker.playNote("chime", 1.0, 5)
     sleep(0.6)
 end
 
@@ -43,28 +42,32 @@ local function playFile(filename)
     file.close()
 end
 
-print("Ready! Waiting for redstone on " .. REDSTONE_SIDE .. " (Starting at stop " .. currentStop .. ")...")
+print("Ready! Listening for analog stops 1-6 on " .. REDSTONE_SIDE .. "...")
 
 while true do
     os.pullEvent("redstone")
-    if rs.getInput(REDSTONE_SIDE) then
-        local stop = STOPS[currentStop]
-        print("Playing stop " .. currentStop .. ": " .. stop.en)
-        
+    local power = rs.getAnalogInput(REDSTONE_SIDE)
+
+    if power > 0 and lastPower == 0 then
+        local index
+        if power >= 1 and power <= #STOPS then
+            index = power
+        else
+            index = fallbackStop
+            fallbackStop = (fallbackStop % #STOPS) + 1
+        end
+
+        local stop = STOPS[index]
+        print("Power " .. power .. " -> Stop " .. index .. ": " .. stop.en)
+
         playChime()
         playFile(stop.en)
         sleep(0.4)
         playFile(stop.it)
-        
-        -- Move to the next stop, and loop back to 1 after stop 6
-        currentStop = currentStop + 1
-        if currentStop > #STOPS then
-            currentStop = 1
-        end
-        
-        -- Wait until redstone turns OFF so it doesn't double-trigger
-        while rs.getInput(REDSTONE_SIDE) do
-            os.pullEvent("redstone")
-        end
+
+        -- Re-read after playback so a held signal doesn't re-trigger
+        power = rs.getAnalogInput(REDSTONE_SIDE)
     end
+
+    lastPower = power
 end
